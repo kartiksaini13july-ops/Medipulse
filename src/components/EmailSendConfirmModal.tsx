@@ -4,9 +4,10 @@
  */
 
 import React, { useState } from 'react';
-import { AlertCircle, ExternalLink, HelpCircle, Mail, Send, ShieldCheck, X } from 'lucide-react';
+import { ExternalLink, HelpCircle, Mail, Send, ShieldCheck, X } from 'lucide-react';
 import { EmailNotification } from '../types/hospital';
 import { GoogleSignInButton } from './GoogleSignInButton';
+import { GmailAuthErrorAlert } from './GmailAuthErrorAlert';
 import { getGmailAuthDiagnostics } from '../utils/gmailService';
 
 interface EmailSendConfirmModalProps {
@@ -150,15 +151,7 @@ export const EmailSendConfirmModal: React.FC<EmailSendConfirmModalProps> = ({
             </div>
           )}
 
-          {sendError && (
-            <div className="bg-rose-50 border border-rose-200 rounded-xl p-3 text-rose-800 flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-              <div className="space-y-1">
-                <p className="font-semibold">Unable to send email</p>
-                <p className="text-[11px]">{sendError}</p>
-              </div>
-            </div>
-          )}
+          <GmailAuthErrorAlert error={sendError} />
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
             <a

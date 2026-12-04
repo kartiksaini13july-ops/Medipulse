@@ -37,6 +37,8 @@ export function getGmailAuthDiagnostics() {
     authDomain: firebaseConfig.authDomain,
     currentHost,
     isLocalhost: currentHost === 'localhost' || currentHost === '127.0.0.1',
+    firebaseAuthSettingsUrl: `https://console.firebase.google.com/project/${firebaseConfig.projectId}/authentication/settings`,
+    googleOAuthAudienceUrl: `https://console.cloud.google.com/auth/audience?project=${firebaseConfig.projectId}`,
   };
 }
 

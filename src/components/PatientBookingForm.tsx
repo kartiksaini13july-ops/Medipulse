@@ -25,6 +25,7 @@ import {
 } from '../types/hospital';
 import { validateBookingInput } from '../utils/bookingLogic';
 import { GoogleSignInButton, GmailConnectedBadge } from './GoogleSignInButton';
+import { GmailAuthErrorAlert } from './GmailAuthErrorAlert';
 
 interface PatientBookingFormProps {
   doctor: Doctor;
@@ -414,12 +415,7 @@ export const PatientBookingForm: React.FC<PatientBookingFormProps> = ({
               )}
             </div>
 
-            {gmailAuthError && (
-              <p className="text-[11px] text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5 flex items-start gap-1.5">
-                <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
-                <span>{gmailAuthError}</span>
-              </p>
-            )}
+            <GmailAuthErrorAlert error={gmailAuthError} />
           </div>
         </div>
 

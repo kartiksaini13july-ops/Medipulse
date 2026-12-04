@@ -53,11 +53,10 @@ import { PrintableOPDSlip } from './components/PrintableOPDSlip';
 import { MiniProjectInfoModal } from './components/MiniProjectInfoModal';
 import { EmailSendConfirmModal } from './components/EmailSendConfirmModal';
 import { OpdVerificationModal } from './components/OpdVerificationModal';
+import { GmailAuthErrorAlert } from './components/GmailAuthErrorAlert';
 import {
-  AlertCircle,
   HeartPulse,
   Sparkles,
-  X,
 } from 'lucide-react';
 
 export default function App() {
@@ -686,21 +685,12 @@ export default function App() {
         onLogoutGmail={handleLogoutGmail}
       />
 
-      {gmailAuthError && !pendingEmailConfirm && !emailModalOpen && (
-        <div className="bg-rose-50 border-b border-rose-200 px-4 sm:px-8 py-2.5 text-xs text-rose-900 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
-            <span>{gmailAuthError}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setGmailAuthError(null)}
-            className="p-1 rounded hover:bg-rose-100 text-rose-700"
-            aria-label="Dismiss Gmail connection error"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+      {!pendingEmailConfirm && !emailModalOpen && (
+        <GmailAuthErrorAlert
+          error={gmailAuthError}
+          onDismiss={() => setGmailAuthError(null)}
+          className="rounded-none border-x-0 border-t-0 px-4 sm:px-8"
+        />
       )}
 
       {/* 2. Main Tab Views */}

@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { EmailNotification } from '../types/hospital';
 import { GoogleSignInButton, GmailConnectedBadge } from './GoogleSignInButton';
+import { GmailAuthErrorAlert } from './GmailAuthErrorAlert';
 
 interface EmailInboxDrawerProps {
   isOpen: boolean;
@@ -143,12 +144,10 @@ export const EmailInboxDrawer: React.FC<EmailInboxDrawerProps> = ({
           </div>
         </div>
 
-        {gmailAuthError && (
-          <div className="bg-rose-50 border-b border-rose-200 px-4 sm:px-6 py-2.5 text-xs text-rose-800 flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
-            <span>{gmailAuthError}</span>
-          </div>
-        )}
+        <GmailAuthErrorAlert
+          error={gmailAuthError}
+          className="rounded-none border-x-0 border-t-0 px-4 sm:px-6"
+        />
 
         {/* Content split into Mailbox List and Preview Pane */}
         <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
