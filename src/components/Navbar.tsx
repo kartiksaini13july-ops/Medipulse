@@ -192,7 +192,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* Right Action buttons */}
           <div className="flex items-center gap-2">
             {/* Gmail Auth Control */}
-            <div className="hidden xl:flex items-center">
+            <div className="hidden sm:flex items-center">
               {isGmailConnected && gmailUserEmail ? (
                 <GmailConnectedBadge userEmail={gmailUserEmail} onLogout={onLogoutGmail} compact />
               ) : (
@@ -331,6 +331,19 @@ export const Navbar: React.FC<NavbarProps> = ({
               <Mail className="w-4 h-4" />
               <span>Open Patient Confirmation Mailbox ({unreadEmailCount})</span>
             </button>
+            <div className="flex justify-center pt-1">
+              {isGmailConnected && gmailUserEmail ? (
+                <GmailConnectedBadge userEmail={gmailUserEmail} onLogout={onLogoutGmail} compact />
+              ) : (
+                <GoogleSignInButton
+                  onClick={onConnectGmail}
+                  isLoading={isSigningInGmail}
+                  label="Connect Gmail"
+                  compact
+                  className="w-full"
+                />
+              )}
+            </div>
           </div>
         </div>
       )}

@@ -591,6 +591,21 @@ function encodeMimeSubject(subject: string): string {
   return `=?UTF-8?B?${encodeBase64UrlUtf8(clean).replace(/-/g, '+').replace(/_/g, '/')}?=`;
 }
 
+function wrapBase6476(b64: string): string {
+  return b64.replace(/(.{1,76})/g, '$1\r\n').trimEnd();
+}
+
+function encodeBase64StandardUtf8(input: string): string {
+  const bytes = new TextEncoder().encode(input);
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const chunk = bytes.subarray(i, i + chunkSize);
+    binary += String.fromCharCode(...chunk);
+  }
+  return btoa(binary);
+}
+
 /**
  * Builds an RFC 2822 multipart/alternative MIME message encoded in base64url for Gmail API.
  */
@@ -606,6 +621,9 @@ export function buildMimeEmailRaw(params: {
   const cleanSubject = encodeMimeSubject(params.subject);
   const boundary = `medipulse_opd_${Date.now().toString(36)}`;
 
+  const textPartB64 = wrapBase6476(encodeBase64StandardUtf8(params.textBody || ''));
+  const htmlPartB64 = wrapBase6476(encodeBase64StandardUtf8(params.htmlBody || ''));
+
   const lines: string[] = [];
   if (cleanFrom) {
     lines.push(`From: ${cleanFrom}`);
@@ -617,15 +635,15 @@ export function buildMimeEmailRaw(params: {
   lines.push('');
   lines.push(`--${boundary}`);
   lines.push('Content-Type: text/plain; charset="UTF-8"');
-  lines.push('Content-Transfer-Encoding: 8bit');
+  lines.push('Content-Transfer-Encoding: base64');
   lines.push('');
-  lines.push(params.textBody || '');
+  lines.push(textPartB64);
   lines.push('');
   lines.push(`--${boundary}`);
   lines.push('Content-Type: text/html; charset="UTF-8"');
-  lines.push('Content-Transfer-Encoding: 8bit');
+  lines.push('Content-Transfer-Encoding: base64');
   lines.push('');
-  lines.push(params.htmlBody || '');
+  lines.push(htmlPartB64);
   lines.push('');
   lines.push(`--${boundary}--`);
 

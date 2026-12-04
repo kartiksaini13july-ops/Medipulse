@@ -45,6 +45,7 @@ interface PatientBookingFormProps {
   isGmailConnected: boolean;
   gmailUserEmail: string | null;
   isSigningInGmail: boolean;
+  gmailAuthError?: string | null;
   onConnectGmail: () => void;
   onLogoutGmail: () => void;
 }
@@ -69,6 +70,7 @@ export const PatientBookingForm: React.FC<PatientBookingFormProps> = ({
   isGmailConnected,
   gmailUserEmail,
   isSigningInGmail,
+  gmailAuthError,
   onConnectGmail,
   onLogoutGmail,
 }) => {
@@ -379,35 +381,44 @@ export const PatientBookingForm: React.FC<PatientBookingFormProps> = ({
           </div>
 
           {/* Real Gmail Sender Authorization Box */}
-          <div className="bg-white border border-sky-200/80 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            {isGmailConnected && gmailUserEmail ? (
-              <>
-                <div className="text-[11px] text-emerald-900">
-                  <span className="font-bold block">Gmail Connected for Real Dispatch</span>
-                  <span className="text-emerald-700">
-                    After confirming, you will be prompted to send the email to{' '}
-                    <strong>{patientEmail || 'the recipient'}</strong>.
-                  </span>
-                </div>
-                <GmailConnectedBadge userEmail={gmailUserEmail} onLogout={onLogoutGmail} compact />
-              </>
-            ) : (
-              <>
-                <div className="text-[11px] text-slate-600">
-                  <span className="font-bold text-slate-800 block">
-                    Connect Gmail to Send Real Email
-                  </span>
-                  <span>
-                    Sign in with Google so MediPulse can send the confirmation directly to{' '}
-                    <strong>{patientEmail || 'the designated email'}</strong>.
-                  </span>
-                </div>
-                <GoogleSignInButton
-                  onClick={onConnectGmail}
-                  isLoading={isSigningInGmail}
-                  compact
-                />
-              </>
+          <div className="bg-white border border-sky-200/80 rounded-xl p-3 space-y-2">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              {isGmailConnected && gmailUserEmail ? (
+                <>
+                  <div className="text-[11px] text-emerald-900">
+                    <span className="font-bold block">Gmail Connected for Real Dispatch</span>
+                    <span className="text-emerald-700">
+                      After confirming, you will be prompted to send the email to{' '}
+                      <strong>{patientEmail || 'the recipient'}</strong>.
+                    </span>
+                  </div>
+                  <GmailConnectedBadge userEmail={gmailUserEmail} onLogout={onLogoutGmail} compact />
+                </>
+              ) : (
+                <>
+                  <div className="text-[11px] text-slate-600">
+                    <span className="font-bold text-slate-800 block">
+                      Connect Gmail to Send Real Email
+                    </span>
+                    <span>
+                      Sign in with Google so MediPulse can send the confirmation directly to{' '}
+                      <strong>{patientEmail || 'the designated email'}</strong>.
+                    </span>
+                  </div>
+                  <GoogleSignInButton
+                    onClick={onConnectGmail}
+                    isLoading={isSigningInGmail}
+                    compact
+                  />
+                </>
+              )}
+            </div>
+
+            {gmailAuthError && (
+              <p className="text-[11px] text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5 flex items-start gap-1.5">
+                <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
+                <span>{gmailAuthError}</span>
+              </p>
             )}
           </div>
         </div>

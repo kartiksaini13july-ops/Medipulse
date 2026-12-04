@@ -32,6 +32,7 @@ interface EmailInboxDrawerProps {
   isGmailConnected: boolean;
   gmailUserEmail: string | null;
   isSigningInGmail: boolean;
+  gmailAuthError?: string | null;
   onConnectGmail: () => void;
   onLogoutGmail: () => void;
   onSendRealEmail: (email: EmailNotification) => void;
@@ -47,6 +48,7 @@ export const EmailInboxDrawer: React.FC<EmailInboxDrawerProps> = ({
   isGmailConnected,
   gmailUserEmail,
   isSigningInGmail,
+  gmailAuthError,
   onConnectGmail,
   onLogoutGmail,
   onSendRealEmail,
@@ -140,6 +142,13 @@ export const EmailInboxDrawer: React.FC<EmailInboxDrawerProps> = ({
             </button>
           </div>
         </div>
+
+        {gmailAuthError && (
+          <div className="bg-rose-50 border-b border-rose-200 px-4 sm:px-6 py-2.5 text-xs text-rose-800 flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>{gmailAuthError}</span>
+          </div>
+        )}
 
         {/* Content split into Mailbox List and Preview Pane */}
         <div className="flex-1 flex flex-col md:flex-row overflow-hidden">

@@ -22,12 +22,35 @@ const auth = getAuth(app);
 const provider = new GoogleAuthProvider();
 GMAIL_SCOPES.forEach((scope) => provider.addScope(scope));
 provider.setCustomParameters({
-  prompt: 'select_account',
+  prompt: 'consent select_account',
+  include_granted_scopes: 'true',
 });
 
 let isSigningIn = false;
 // Access token is kept strictly in memory (never in localStorage or sessionStorage)
 let cachedAccessToken: string | null = null;
+
+function formatFirebaseAuthError(error: unknown): string {
+  if (error && typeof error === 'object' && 'code' in error) {
+    const code = String((error as { code?: unknown }).code || '');
+    switch (code) {
+      case 'auth/popup-blocked':
+        return 'Popup was blocked by your browser. Please allow popups for this site and click Sign in with Google again.';
+      case 'auth/popup-closed-by-user':
+      case 'auth/cancelled-popup-request':
+        return 'Google sign-in popup was closed before completing authorization. Please try again.';
+      case 'auth/unauthorized-domain':
+        return `This domain (${typeof window !== 'undefined' ? window.location.hostname : ''}) is not authorized in Firebase Auth.`;
+      case 'auth/network-request-failed':
+        return 'Network error while connecting to Google sign-in. Please check your internet connection.';
+      default:
+        break;
+    }
+  }
+  return error instanceof Error
+    ? error.message
+    : 'Google sign-in failed. Please try again.';
+}
 
 export const initGmailAuth = (
   onAuthSuccess?: (user: User, token: string) => void,
@@ -57,11 +80,13 @@ export const googleSignInForGmail = async (): Promise<{
     const result = await signInWithPopup(auth, provider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
     if (!credential?.accessToken) {
-      throw new Error('Could not obtain Gmail send authorization token. Please try again.');
+      throw new Error('Could not obtain Gmail send permission token. Please make sure you check the Gmail send permission box.');
     }
 
     cachedAccessToken = credential.accessToken;
     return { user: result.user, accessToken: cachedAccessToken };
+  } catch (err: unknown) {
+    throw new Error(formatFirebaseAuthError(err));
   } finally {
     isSigningIn = false;
   }
@@ -103,13 +128,9 @@ export async function sendEmailViaGmailApi(params: {
     throw new Error('INVALID_RECIPIENT: The designated recipient email address is not valid.');
   }
 
-  const fromHeader = params.senderEmail
-    ? `MediPulse OPD <${params.senderEmail}>`
-    : undefined;
-
+  // Omit From header so Gmail automatically sets the exact authenticated sender address
   const raw = buildMimeEmailRaw({
     to: params.to.trim(),
-    from: fromHeader,
     subject: params.subject,
     htmlBody: params.htmlBody,
     textBody: params.textBody,

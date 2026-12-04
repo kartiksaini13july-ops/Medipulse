@@ -332,7 +332,8 @@ test('buildMimeEmailRaw sanitizes headers and encodes base64url multipart email'
   assert.ok(decoded.includes('To: kt759122@gmail.com'));
   assert.ok(decoded.includes('Subject: Confirmed: OPD Token #15'));
   assert.ok(decoded.includes('multipart/alternative'));
-  assert.ok(decoded.includes('<h1>Token #15</h1>'));
+  assert.ok(decoded.includes('Content-Transfer-Encoding: base64'));
+  assert.ok(decoded.includes(Buffer.from('<h1>Token #15</h1>', 'utf8').toString('base64')));
 });
 
 

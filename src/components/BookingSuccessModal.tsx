@@ -48,8 +48,8 @@ export const BookingSuccessModal: React.FC<BookingSuccessModalProps> = ({
   const emailStatus = appointment.emailDelivery.status;
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="relative bg-white rounded-3xl max-w-xl w-full shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/70 backdrop-blur-sm flex items-start justify-center p-4">
+      <div className="my-auto relative bg-white rounded-3xl max-w-xl w-full shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
         {/* Top Celebration Ribbon */}
         <div className="bg-gradient-to-r from-emerald-600 via-teal-600 to-sky-600 text-white p-6 text-center relative">
           <button

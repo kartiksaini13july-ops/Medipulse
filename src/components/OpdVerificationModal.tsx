@@ -69,8 +69,8 @@ export const OpdVerificationModal: React.FC<OpdVerificationModalProps> = ({
   const displayMode = matchedAppointment?.consultationMode ?? verifiedPass.consultationMode ?? 'in-person';
 
   return (
-    <div className="fixed inset-0 z-[55] overflow-y-auto bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+    <div className="fixed inset-0 z-[55] overflow-y-auto bg-slate-900/75 backdrop-blur-sm flex items-start justify-center p-4">
+      <div className="my-auto bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
         {/* Top Banner */}
         <div
           className={`p-5 text-white flex items-center justify-between ${

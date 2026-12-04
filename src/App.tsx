@@ -54,8 +54,10 @@ import { MiniProjectInfoModal } from './components/MiniProjectInfoModal';
 import { EmailSendConfirmModal } from './components/EmailSendConfirmModal';
 import { OpdVerificationModal } from './components/OpdVerificationModal';
 import {
+  AlertCircle,
   HeartPulse,
   Sparkles,
+  X,
 } from 'lucide-react';
 
 export default function App() {
@@ -148,6 +150,7 @@ export default function App() {
   const [gmailUserEmail, setGmailUserEmail] = useState<string | null>(null);
   const [isGmailConnected, setIsGmailConnected] = useState<boolean>(false);
   const [isSigningInGmail, setIsSigningInGmail] = useState<boolean>(false);
+  const [gmailAuthError, setGmailAuthError] = useState<string | null>(null);
   const [pendingEmailConfirm, setPendingEmailConfirm] = useState<EmailNotification | null>(null);
   const [isSendingEmail, setIsSendingEmail] = useState<boolean>(false);
   const [emailSendError, setEmailSendError] = useState<string | null>(null);
@@ -176,6 +179,7 @@ export default function App() {
   const handleConnectGmail = async () => {
     setIsSigningInGmail(true);
     setEmailSendError(null);
+    setGmailAuthError(null);
     try {
       const result = await googleSignInForGmail();
       setGmailUserEmail(result.user.email || null);
@@ -183,6 +187,7 @@ export default function App() {
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Google sign-in was cancelled or failed.';
       setEmailSendError(msg);
+      setGmailAuthError(msg);
     } finally {
       setIsSigningInGmail(false);
     }
@@ -192,6 +197,7 @@ export default function App() {
     await logoutGmail();
     setGmailUserEmail(null);
     setIsGmailConnected(false);
+    setGmailAuthError(null);
   };
 
   // Selected Doctor Object
@@ -304,12 +310,10 @@ export default function App() {
       // Play soft hospital chime for confirmation
       playHospitalChime();
 
-      // Show success modal and prompt explicit confirmation if Gmail is connected
+      // Show success modal and prompt user to confirm sending real Gmail confirmation
       setConfirmedAppointment(newAppointment);
-      if (isGmailConnected) {
-        setEmailSendError(null);
-        setPendingEmailConfirm(newEmail);
-      }
+      setEmailSendError(null);
+      setPendingEmailConfirm(newEmail);
     }, 500);
   };
 
@@ -477,10 +481,8 @@ export default function App() {
     setEmails((prev) => [newEmail, ...prev]);
     playHospitalChime();
 
-    if (isGmailConnected) {
-      setEmailSendError(null);
-      setPendingEmailConfirm(newEmail);
-    }
+    setEmailSendError(null);
+    setPendingEmailConfirm(newEmail);
   };
 
   const handleRequestSendRealEmail = (email: EmailNotification) => {
@@ -684,6 +686,23 @@ export default function App() {
         onLogoutGmail={handleLogoutGmail}
       />
 
+      {gmailAuthError && !pendingEmailConfirm && !emailModalOpen && (
+        <div className="bg-rose-50 border-b border-rose-200 px-4 sm:px-8 py-2.5 text-xs text-rose-900 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>{gmailAuthError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setGmailAuthError(null)}
+            className="p-1 rounded hover:bg-rose-100 text-rose-700"
+            aria-label="Dismiss Gmail connection error"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* 2. Main Tab Views */}
       <main className="flex-1">
         {/* Tab 1: Book Consultation Flow */}
@@ -817,6 +836,7 @@ export default function App() {
                   isGmailConnected={isGmailConnected}
                   gmailUserEmail={gmailUserEmail}
                   isSigningInGmail={isSigningInGmail}
+                  gmailAuthError={gmailAuthError}
                   onConnectGmail={handleConnectGmail}
                   onLogoutGmail={handleLogoutGmail}
                 />
@@ -968,6 +988,7 @@ export default function App() {
         isGmailConnected={isGmailConnected}
         gmailUserEmail={gmailUserEmail}
         isSigningInGmail={isSigningInGmail}
+        gmailAuthError={gmailAuthError}
         onConnectGmail={handleConnectGmail}
         onLogoutGmail={handleLogoutGmail}
         onSendRealEmail={handleRequestSendRealEmail}

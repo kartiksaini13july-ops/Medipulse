@@ -268,7 +268,7 @@ export const OPDStaffDesk: React.FC<OPDStaffDeskProps> = ({
           {walkinSuccess && (
             <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs flex items-center gap-2 animate-in fade-in">
               <CheckCircle className="w-4 h-4 text-emerald-600" />
-              <span>Walk-in Token successfully generated and automated confirmation dispatched!</span>
+              <span>Walk-in Token created! Confirm email delivery in the dialog to send the OPD pass.</span>
             </div>
           )}
 
