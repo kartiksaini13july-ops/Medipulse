@@ -22,15 +22,26 @@ const auth = getAuth(app);
 const provider = new GoogleAuthProvider();
 GMAIL_SCOPES.forEach((scope) => provider.addScope(scope));
 provider.setCustomParameters({
-  prompt: 'consent select_account',
-  include_granted_scopes: 'true',
+  prompt: 'select_account consent',
 });
 
 let isSigningIn = false;
 // Access token is kept strictly in memory (never in localStorage or sessionStorage)
 let cachedAccessToken: string | null = null;
 
+export function getGmailAuthDiagnostics() {
+  const currentHost =
+    typeof window !== 'undefined' ? window.location.hostname : '';
+  return {
+    projectId: firebaseConfig.projectId,
+    authDomain: firebaseConfig.authDomain,
+    currentHost,
+    isLocalhost: currentHost === 'localhost' || currentHost === '127.0.0.1',
+  };
+}
+
 function formatFirebaseAuthError(error: unknown): string {
+  const host = typeof window !== 'undefined' ? window.location.hostname : '';
   if (error && typeof error === 'object' && 'code' in error) {
     const code = String((error as { code?: unknown }).code || '');
     switch (code) {
@@ -38,13 +49,17 @@ function formatFirebaseAuthError(error: unknown): string {
         return 'Popup was blocked by your browser. Please allow popups for this site and click Sign in with Google again.';
       case 'auth/popup-closed-by-user':
       case 'auth/cancelled-popup-request':
-        return 'Google sign-in popup was closed before completing authorization. Please try again.';
+        return 'Google sign-in was closed before completing authorization. If Google showed "Access blocked" or "Google hasn\'t verified this app", add your Gmail under Test Users in Google Cloud Console (OAuth Audience) and click Advanced -> Continue.';
       case 'auth/unauthorized-domain':
-        return `This domain (${typeof window !== 'undefined' ? window.location.hostname : ''}) is not authorized in Firebase Auth.`;
+        return `Domain "${host}" is not in Firebase Auth Authorized Domains for project "${firebaseConfig.projectId}". Open the hosted AI Studio preview URL or add "${host}" in Firebase Console -> Authentication -> Settings -> Authorized domains.`;
+      case 'auth/operation-not-allowed':
+        return `Google sign-in provider is not enabled in Firebase Authentication for project "${firebaseConfig.projectId}".`;
       case 'auth/network-request-failed':
         return 'Network error while connecting to Google sign-in. Please check your internet connection.';
+      case 'auth/internal-error':
+        return `Firebase Auth (${firebaseConfig.authDomain}) could not complete Google OAuth. Verify Google sign-in is enabled and Test Users / OAuth consent are configured for "${firebaseConfig.projectId}".`;
       default:
-        break;
+        return `${error instanceof Error ? error.message : 'Google sign-in failed'} (${code})`;
     }
   }
   return error instanceof Error
