@@ -85,6 +85,10 @@ export interface Appointment {
     messageId: string;
     smtpServer: string;
     attemptCount: number;
+    deliveryMode?: 'gmail-api' | 'local-preview';
+    gmailMessageId?: string;
+    senderEmail?: string;
+    errorMessage?: string;
   };
 }
 
@@ -98,7 +102,11 @@ export interface EmailNotification {
   htmlBody: string;
   textBody: string;
   sentAt: string;
-  status: 'delivered' | 'opened';
+  status: 'delivered' | 'opened' | 'queued' | 'failed';
+  deliveryMode?: 'gmail-api' | 'local-preview';
+  gmailMessageId?: string;
+  senderEmail?: string;
+  errorMessage?: string;
   headers: {
     from: string;
     to: string;

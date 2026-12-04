@@ -15,6 +15,10 @@ import {
   generateAutomatedConfirmationEmail,
   calculatePeakHourDensity,
   identifyPeakWindows,
+  buildOpdVerificationUrl,
+  parseOpdVerificationInput,
+  buildMimeEmailRaw,
+  sanitizeMimeHeaderValue,
 } from './bookingLogic.ts';
 import type { Department, Doctor, Appointment, TimeSlot } from '../types/hospital.ts';
 
@@ -231,4 +235,104 @@ test('calculatePeakHourDensity aggregates slot volume and identifies peak conges
   assert.equal(windows.highestOccupancy, 83);
   assert.equal(windows.highestBooked, 5);
 });
+
+test('buildOpdVerificationUrl and parseOpdVerificationInput round-trip live OPD pass data', () => {
+  const mockDept: Department = {
+    id: 'dept-cardio',
+    name: 'Cardiology',
+    code: 'CARD',
+    icon: 'HeartPulse',
+    tagline: 'Heart care',
+    description: 'Cardiology',
+    headOfDepartment: 'Dr. Arvind Sharma',
+    floorWing: 'Block B',
+    averageWaitTimeMins: 12,
+  };
+  const mockDoc: Doctor = {
+    id: 'doc-1',
+    name: 'Arvind Sharma',
+    gender: 'male',
+    departmentId: 'dept-cardio',
+    qualification: 'MD',
+    experienceYears: 16,
+    rating: 4.9,
+    reviewCount: 340,
+    consultationFee: 800,
+    photoUrl: 'https://example.com/doc.jpg',
+    status: 'on-duty',
+    roomNumber: 'OPD-204',
+    availableDays: ['Mon'],
+    shift: 'Morning (09:00 - 13:00)',
+    bio: 'Cardiologist',
+    opdCurrentToken: 12,
+  };
+  const mockAppt: Appointment = {
+    id: 'appt-qr-1',
+    bookingRef: 'PULSE-CARD-015-882',
+    tokenNumber: 15,
+    uhid: 'UHID-2026-4410',
+    doctorId: 'doc-1',
+    departmentId: 'dept-cardio',
+    date: '2026-12-04',
+    slotId: 'slot-1',
+    slotTime: '10:30 AM',
+    patientName: 'Kartik Tyagi',
+    patientAge: 21,
+    patientGender: 'Male',
+    patientPhone: '+91 9876543210',
+    patientEmail: 'kt759122@gmail.com',
+    bloodGroup: 'B+',
+    consultationMode: 'in-person',
+    symptoms: 'Routine checkup',
+    status: 'confirmed',
+    createdAt: new Date().toISOString(),
+    emailDelivery: {
+      status: 'queued',
+      sentAt: new Date().toISOString(),
+      messageId: '<msg>',
+      smtpServer: 'gmail.googleapis.com',
+      attemptCount: 0,
+    },
+  };
+
+  const url = buildOpdVerificationUrl(mockAppt, mockDoc, mockDept, 'https://medipulse.example.app');
+  assert.ok(url.startsWith('https://medipulse.example.app/?'));
+
+  const parsed = parseOpdVerificationInput(url);
+  assert.ok(parsed);
+  assert.equal(parsed.bookingRef, 'PULSE-CARD-015-882');
+  assert.equal(parsed.tokenNumber, 15);
+  assert.equal(parsed.uhid, 'UHID-2026-4410');
+  assert.equal(parsed.patientName, 'Kartik Tyagi');
+  assert.equal(parsed.doctorName, 'Arvind Sharma');
+  assert.equal(parsed.roomNumber, 'OPD-204');
+
+  const directRef = parseOpdVerificationInput('pulse-card-015-882');
+  assert.ok(directRef);
+  assert.equal(directRef.bookingRef, 'PULSE-CARD-015-882');
+});
+
+test('buildMimeEmailRaw sanitizes headers and encodes base64url multipart email', () => {
+  const sanitized = sanitizeMimeHeaderValue("kt759122@gmail.com\r\nBcc: evil@attacker.com");
+  assert.equal(sanitized.includes('\r'), false);
+  assert.equal(sanitized.includes('\n'), false);
+
+  const raw = buildMimeEmailRaw({
+    to: 'kt759122@gmail.com',
+    from: 'MediPulse OPD <sender@gmail.com>',
+    subject: 'Confirmed: OPD Token #15',
+    htmlBody: '<h1>Token #15</h1>',
+    textBody: 'Token #15',
+  });
+
+  // Base64url must not contain +, /, or =
+  assert.equal(/[+/=]/.test(raw), false);
+
+  const decoded = Buffer.from(raw.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
+  assert.ok(decoded.includes('To: kt759122@gmail.com'));
+  assert.ok(decoded.includes('Subject: Confirmed: OPD Token #15'));
+  assert.ok(decoded.includes('multipart/alternative'));
+  assert.ok(decoded.includes('<h1>Token #15</h1>'));
+});
+
 

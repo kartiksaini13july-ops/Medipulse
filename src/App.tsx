@@ -26,7 +26,18 @@ import {
   generateBookingReference,
   generateUHID,
   generateAutomatedConfirmationEmail,
+  buildOpdVerificationUrl,
+  parseOpdVerificationInput,
+  VerifiedOpdPass,
+  escapeHtml,
 } from './utils/bookingLogic';
+import {
+  initGmailAuth,
+  googleSignInForGmail,
+  getGmailAccessToken,
+  logoutGmail,
+  sendEmailViaGmailApi,
+} from './utils/gmailService';
 import { playHospitalChime } from './utils/hospitalAudio';
 import { Navbar } from './components/Navbar';
 import { HeroBanner } from './components/HeroBanner';
@@ -40,12 +51,10 @@ import { MyAppointmentsView } from './components/MyAppointmentsView';
 import { OPDStaffDesk } from './components/OPDStaffDesk';
 import { PrintableOPDSlip } from './components/PrintableOPDSlip';
 import { MiniProjectInfoModal } from './components/MiniProjectInfoModal';
+import { EmailSendConfirmModal } from './components/EmailSendConfirmModal';
+import { OpdVerificationModal } from './components/OpdVerificationModal';
 import {
   HeartPulse,
-  MailCheck,
-  ShieldCheck,
-  Users,
-  Calendar,
   Sparkles,
 } from 'lucide-react';
 
@@ -135,6 +144,56 @@ export default function App() {
   const [projectDocsOpen, setProjectDocsOpen] = useState<boolean>(false);
   const [printableAppointment, setPrintableAppointment] = useState<Appointment | null>(null);
 
+  // Gmail OAuth & Real Email Dispatch State
+  const [gmailUserEmail, setGmailUserEmail] = useState<string | null>(null);
+  const [isGmailConnected, setIsGmailConnected] = useState<boolean>(false);
+  const [isSigningInGmail, setIsSigningInGmail] = useState<boolean>(false);
+  const [pendingEmailConfirm, setPendingEmailConfirm] = useState<EmailNotification | null>(null);
+  const [isSendingEmail, setIsSendingEmail] = useState<boolean>(false);
+  const [emailSendError, setEmailSendError] = useState<string | null>(null);
+
+  // QR Pass Verification State (supports scanning URL directly)
+  const [verifiedQrPass, setVerifiedQrPass] = useState<VerifiedOpdPass | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const parsed = parseOpdVerificationInput(window.location.search);
+    return parsed;
+  });
+
+  useEffect(() => {
+    const unsubscribe = initGmailAuth(
+      (user, token) => {
+        setGmailUserEmail(user.email || null);
+        setIsGmailConnected(Boolean(token));
+      },
+      (user) => {
+        setGmailUserEmail(user?.email || null);
+        setIsGmailConnected(Boolean(getGmailAccessToken()));
+      }
+    );
+    return () => unsubscribe();
+  }, []);
+
+  const handleConnectGmail = async () => {
+    setIsSigningInGmail(true);
+    setEmailSendError(null);
+    try {
+      const result = await googleSignInForGmail();
+      setGmailUserEmail(result.user.email || null);
+      setIsGmailConnected(true);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Google sign-in was cancelled or failed.';
+      setEmailSendError(msg);
+    } finally {
+      setIsSigningInGmail(false);
+    }
+  };
+
+  const handleLogoutGmail = async () => {
+    await logoutGmail();
+    setGmailUserEmail(null);
+    setIsGmailConnected(false);
+  };
+
   // Selected Doctor Object
   const currentDoctor = doctors.find((d) => d.id === selectedDoctorId) || doctors[0];
   const currentDepartment =
@@ -208,33 +267,50 @@ export default function App() {
         status: 'confirmed',
         createdAt: new Date().toISOString(),
         emailDelivery: {
-          status: 'delivered',
+          status: 'queued',
           sentAt: new Date().toISOString(),
           messageId: `<opd-${bookingRef.toLowerCase()}-${Date.now()}@mail.medipulse-hospital.org>`,
-          smtpServer: 'smtp-relay.medipulse-hms.internal',
-          attemptCount: 1,
+          smtpServer: 'gmail.googleapis.com',
+          attemptCount: 0,
+          deliveryMode: isGmailConnected ? 'gmail-api' : 'local-preview',
+          senderEmail: gmailUserEmail || undefined,
         },
       };
 
-      // 5. Generate automated confirmation email
-      const newEmail = generateAutomatedConfirmationEmail(
+      // 5. Generate confirmation email with live QR verification link
+      const verificationUrl = buildOpdVerificationUrl(
         newAppointment,
         currentDoctor,
         currentDepartment
       );
+      const newEmail = generateAutomatedConfirmationEmail(
+        newAppointment,
+        currentDoctor,
+        currentDepartment,
+        {
+          verificationUrl,
+          senderEmail: gmailUserEmail || undefined,
+          status: 'queued',
+          deliveryMode: isGmailConnected ? 'gmail-api' : 'local-preview',
+        }
+      );
 
       // 6. Update states
       setSlots(updatedSlots);
-      setAppointments([newAppointment, ...appointments]);
-      setEmails([newEmail, ...emails]);
+      setAppointments((prev) => [newAppointment, ...prev]);
+      setEmails((prev) => [newEmail, ...prev]);
       setIsSubmitting(false);
 
       // Play soft hospital chime for confirmation
       playHospitalChime();
 
-      // Show success modal
+      // Show success modal and prompt explicit confirmation if Gmail is connected
       setConfirmedAppointment(newAppointment);
-    }, 700);
+      if (isGmailConnected) {
+        setEmailSendError(null);
+        setPendingEmailConfirm(newEmail);
+      }
+    }, 500);
   };
 
   // Cancellation handler
@@ -273,21 +349,24 @@ export default function App() {
       htmlBody: `
         <div style="font-family: sans-serif; padding: 20px; border: 1px solid #e2e8f0; border-radius: 8px;">
           <h2 style="color: #e11d48; margin-top: 0;">Appointment Cancelled</h2>
-          <p>Dear <strong>${target.patientName}</strong>, your OPD Token #${target.tokenNumber} (Ref: ${target.bookingRef}) has been successfully cancelled in the MediPulse hospital system.</p>
+          <p>Dear <strong>${escapeHtml(target.patientName)}</strong>, your OPD Token #${target.tokenNumber} (Ref: ${escapeHtml(target.bookingRef)}) has been successfully cancelled in the MediPulse hospital system.</p>
           <p>The time slot has been returned to the hospital pool. If this was accidental, please book a fresh slot online.</p>
           <p style="font-size: 12px; color: #64748b;">MediPulse Central Scheduling Unit</p>
         </div>
       `,
       textBody: `Appointment Cancelled: Token #${target.tokenNumber} for ${target.patientName} has been cancelled.`,
       sentAt: new Date().toISOString(),
-      status: 'delivered',
+      status: 'queued',
+      deliveryMode: isGmailConnected ? 'gmail-api' : 'local-preview',
       headers: {
-        from: '"MediPulse OPD Automated Mailer" <appointments@medipulse-hospital.org>',
+        from: gmailUserEmail
+          ? `"MediPulse OPD" <${gmailUserEmail}>`
+          : '"MediPulse OPD Automated Mailer" <appointments@medipulse-hospital.org>',
         to: `${target.patientName} <${target.patientEmail}>`,
         subject: `Cancelled: OPD Token #${target.tokenNumber} [Ref: ${target.bookingRef}]`,
         messageId: `<cancel-${Date.now()}@mail.medipulse.org>`,
         contentType: 'text/html; charset=UTF-8',
-        smtpStatus: '250 2.0.0 OK: queued',
+        smtpStatus: 'Pending Gmail Authorization',
         tlsVersion: 'TLSv1.3',
       },
     };
@@ -377,19 +456,216 @@ export default function App() {
       status: 'confirmed',
       createdAt: new Date().toISOString(),
       emailDelivery: {
-        status: 'delivered',
+        status: 'queued',
         sentAt: new Date().toISOString(),
         messageId: `<walkin-${Date.now()}@mail.medipulse-hospital.org>`,
-        smtpServer: 'smtp-relay.medipulse-hms.internal',
-        attemptCount: 1,
+        smtpServer: 'gmail.googleapis.com',
+        attemptCount: 0,
+        deliveryMode: isGmailConnected ? 'gmail-api' : 'local-preview',
+        senderEmail: gmailUserEmail || undefined,
       },
     };
 
-    const newEmail = generateAutomatedConfirmationEmail(walkinAppt, doc, dept);
-    setAppointments([walkinAppt, ...appointments]);
-    setEmails([newEmail, ...emails]);
+    const verificationUrl = buildOpdVerificationUrl(walkinAppt, doc, dept);
+    const newEmail = generateAutomatedConfirmationEmail(walkinAppt, doc, dept, {
+      verificationUrl,
+      senderEmail: gmailUserEmail || undefined,
+      status: 'queued',
+      deliveryMode: isGmailConnected ? 'gmail-api' : 'local-preview',
+    });
+    setAppointments((prev) => [walkinAppt, ...prev]);
+    setEmails((prev) => [newEmail, ...prev]);
     playHospitalChime();
+
+    if (isGmailConnected) {
+      setEmailSendError(null);
+      setPendingEmailConfirm(newEmail);
+    }
   };
+
+  const handleRequestSendRealEmail = (email: EmailNotification) => {
+    setEmailSendError(null);
+    setPendingEmailConfirm(email);
+  };
+
+  const handleSendByAppointmentId = (appointmentId: string) => {
+    const existingEmail = emails.find((e) => e.appointmentId === appointmentId);
+    if (existingEmail) {
+      handleRequestSendRealEmail(existingEmail);
+      return;
+    }
+    const appt = appointments.find((a) => a.id === appointmentId);
+    if (!appt) return;
+    const doc = doctors.find((d) => d.id === appt.doctorId) || doctors[0];
+    const dept = departments.find((d) => d.id === appt.departmentId) || departments[0];
+    const generated = generateAutomatedConfirmationEmail(appt, doc, dept, {
+      verificationUrl: buildOpdVerificationUrl(appt, doc, dept),
+      senderEmail: gmailUserEmail || undefined,
+      status: 'queued',
+      deliveryMode: isGmailConnected ? 'gmail-api' : 'local-preview',
+    });
+    setEmails((prev) => [generated, ...prev]);
+    handleRequestSendRealEmail(generated);
+  };
+
+  const handleConfirmSendGmail = async () => {
+    if (!pendingEmailConfirm) return;
+    setIsSendingEmail(true);
+    setEmailSendError(null);
+
+    try {
+      const result = await sendEmailViaGmailApi({
+        to: pendingEmailConfirm.recipientEmail,
+        subject: pendingEmailConfirm.subject,
+        htmlBody: pendingEmailConfirm.htmlBody,
+        textBody: pendingEmailConfirm.textBody,
+        senderEmail: gmailUserEmail || undefined,
+      });
+
+      const sentAtIso = new Date().toISOString();
+      const gmailMsgIdHeader = `<${result.id}@mail.gmail.com>`;
+
+      setEmails((prev) =>
+        prev.map((em) =>
+          em.id === pendingEmailConfirm.id
+            ? {
+                ...em,
+                status: 'delivered',
+                deliveryMode: 'gmail-api',
+                gmailMessageId: result.id,
+                senderEmail: result.senderEmail,
+                errorMessage: undefined,
+                sentAt: sentAtIso,
+                headers: {
+                  ...em.headers,
+                  from: `"MediPulse OPD" <${result.senderEmail}>`,
+                  messageId: gmailMsgIdHeader,
+                  smtpStatus: `250 2.0.0 OK: Sent via Gmail (ID: ${result.id})`,
+                },
+              }
+            : em
+        )
+      );
+
+      setAppointments((prev) =>
+        prev.map((appt) =>
+          appt.id === pendingEmailConfirm.appointmentId
+            ? {
+                ...appt,
+                emailDelivery: {
+                  status: 'delivered',
+                  sentAt: sentAtIso,
+                  messageId: gmailMsgIdHeader,
+                  smtpServer: 'gmail.googleapis.com',
+                  attemptCount: (appt.emailDelivery.attemptCount || 0) + 1,
+                  deliveryMode: 'gmail-api',
+                  gmailMessageId: result.id,
+                  senderEmail: result.senderEmail,
+                  errorMessage: undefined,
+                },
+              }
+            : appt
+        )
+      );
+
+      setConfirmedAppointment((prev) =>
+        prev && prev.id === pendingEmailConfirm.appointmentId
+          ? {
+              ...prev,
+              emailDelivery: {
+                status: 'delivered',
+                sentAt: sentAtIso,
+                messageId: gmailMsgIdHeader,
+                smtpServer: 'gmail.googleapis.com',
+                attemptCount: (prev.emailDelivery.attemptCount || 0) + 1,
+                deliveryMode: 'gmail-api',
+                gmailMessageId: result.id,
+                senderEmail: result.senderEmail,
+                errorMessage: undefined,
+              },
+            }
+          : prev
+      );
+
+      setPendingEmailConfirm(null);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to send email via Gmail API.';
+      if (msg.startsWith('AUTH_EXPIRED:') || msg.startsWith('AUTH_REQUIRED:')) {
+        setIsGmailConnected(false);
+      }
+      setEmailSendError(msg.replace(/^(AUTH_EXPIRED:|AUTH_REQUIRED:|INVALID_RECIPIENT:)\s*/, ''));
+
+      setEmails((prev) =>
+        prev.map((em) =>
+          em.id === pendingEmailConfirm.id
+            ? { ...em, status: 'failed', errorMessage: msg }
+            : em
+        )
+      );
+      setAppointments((prev) =>
+        prev.map((appt) =>
+          appt.id === pendingEmailConfirm.appointmentId
+            ? {
+                ...appt,
+                emailDelivery: {
+                  ...appt.emailDelivery,
+                  status: 'failed',
+                  attemptCount: (appt.emailDelivery.attemptCount || 0) + 1,
+                  errorMessage: msg,
+                },
+              }
+            : appt
+        )
+      );
+      setConfirmedAppointment((prev) =>
+        prev && prev.id === pendingEmailConfirm.appointmentId
+          ? {
+              ...prev,
+              emailDelivery: {
+                ...prev.emailDelivery,
+                status: 'failed',
+                attemptCount: (prev.emailDelivery.attemptCount || 0) + 1,
+                errorMessage: msg,
+              },
+            }
+          : prev
+      );
+    } finally {
+      setIsSendingEmail(false);
+    }
+  };
+
+  const handleVerifyQrInput = (rawInput: string): boolean => {
+    const parsed = parseOpdVerificationInput(rawInput);
+    if (!parsed) return false;
+
+    const matched = appointments.find(
+      (a) =>
+        a.bookingRef.toLowerCase() === parsed.bookingRef.toLowerCase() ||
+        (parsed.uhid && a.uhid.toLowerCase() === parsed.uhid.toLowerCase())
+    );
+
+    if (!matched && parsed.tokenNumber === 0 && !parsed.patientName) {
+      return false;
+    }
+
+    setVerifiedQrPass(parsed);
+    return true;
+  };
+
+  const handleCheckInAppointment = (appointmentId: string) => {
+    setAppointments((prev) =>
+      prev.map((a) => (a.id === appointmentId ? { ...a, status: 'checked-in' } : a))
+    );
+  };
+
+  const matchedVerifiedAppointment = verifiedQrPass
+    ? appointments.find(
+        (a) =>
+          a.bookingRef.toLowerCase() === verifiedQrPass.bookingRef.toLowerCase() ||
+          (verifiedQrPass.uhid && a.uhid.toLowerCase() === verifiedQrPass.uhid.toLowerCase())
+      ) || null
+    : null;
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans selection:bg-sky-500 selection:text-white">
@@ -401,6 +677,11 @@ export default function App() {
         openProjectDocs={() => setProjectDocsOpen(true)}
         unreadEmailCount={emails.length}
         appointmentCount={appointments.filter((a) => a.status === 'confirmed').length}
+        gmailUserEmail={gmailUserEmail}
+        isGmailConnected={isGmailConnected}
+        isSigningInGmail={isSigningInGmail}
+        onConnectGmail={handleConnectGmail}
+        onLogoutGmail={handleLogoutGmail}
       />
 
       {/* 2. Main Tab Views */}
@@ -533,6 +814,11 @@ export default function App() {
                   onBackToSlots={() => setBookingStep(2)}
                   onSubmitBooking={handleBookingSubmit}
                   isSubmitting={isSubmitting}
+                  isGmailConnected={isGmailConnected}
+                  gmailUserEmail={gmailUserEmail}
+                  isSigningInGmail={isSigningInGmail}
+                  onConnectGmail={handleConnectGmail}
+                  onLogoutGmail={handleLogoutGmail}
                 />
               )}
             </div>
@@ -592,6 +878,7 @@ export default function App() {
               onUpdateDoctorStatus={handleUpdateDoctorStatus}
               onAdvanceDoctorToken={handleAdvanceDoctorToken}
               onBookWalkinToken={handleBookWalkinToken}
+              onVerifyQrLookup={handleVerifyQrInput}
             />
           </div>
         )}
@@ -605,7 +892,7 @@ export default function App() {
               <HeartPulse className="w-4 h-4" />
             </div>
             <span className="font-bold text-slate-200">
-              MediPulse Multi-Speciality Hospital & Research Center
+              MediPulse Multi-Speciality Hospital &amp; Research Center
             </span>
             <span className="text-slate-600">|</span>
             <span>OPD Clinical Appointment System</span>
@@ -642,6 +929,7 @@ export default function App() {
           department={
             departments.find((d) => d.id === confirmedAppointment.departmentId) || currentDepartment
           }
+          isGmailConnected={isGmailConnected}
           onClose={() => {
             setConfirmedAppointment(null);
             setBookingStep(1);
@@ -659,6 +947,10 @@ export default function App() {
             setConfirmedAppointment(null);
             setPrintableAppointment(appt);
           }}
+          onSendRealEmail={handleSendByAppointmentId}
+          onVerifyQr={(url) => {
+            handleVerifyQrInput(url);
+          }}
         />
       )}
 
@@ -673,6 +965,12 @@ export default function App() {
           const appt = appointments.find((a) => a.id === email.appointmentId);
           if (appt) setPrintableAppointment(appt);
         }}
+        isGmailConnected={isGmailConnected}
+        gmailUserEmail={gmailUserEmail}
+        isSigningInGmail={isSigningInGmail}
+        onConnectGmail={handleConnectGmail}
+        onLogoutGmail={handleLogoutGmail}
+        onSendRealEmail={handleRequestSendRealEmail}
       />
 
       {/* 6. Printable Official OPD Slip */}
@@ -681,12 +979,48 @@ export default function App() {
         doctors={doctors}
         departments={departments}
         onClose={() => setPrintableAppointment(null)}
+        onVerifyQr={(url) => {
+          handleVerifyQrInput(url);
+        }}
       />
 
       {/* 7. Academic Mini Project Documentation Modal */}
       <MiniProjectInfoModal
         isOpen={projectDocsOpen}
         onClose={() => setProjectDocsOpen(false)}
+      />
+
+      {/* 8. Explicit Gmail Dispatch Confirmation Modal */}
+      <EmailSendConfirmModal
+        email={pendingEmailConfirm}
+        senderEmail={gmailUserEmail}
+        hasAccessToken={isGmailConnected}
+        isSending={isSendingEmail}
+        isSigningIn={isSigningInGmail}
+        sendError={emailSendError}
+        onConfirmSend={handleConfirmSendGmail}
+        onConnectGoogle={handleConnectGmail}
+        onCancel={() => {
+          setPendingEmailConfirm(null);
+          setEmailSendError(null);
+        }}
+      />
+
+      {/* 9. Live OPD QR Pass Verification Modal */}
+      <OpdVerificationModal
+        verifiedPass={verifiedQrPass}
+        matchedAppointment={matchedVerifiedAppointment}
+        doctors={doctors}
+        departments={departments}
+        onClose={() => {
+          setVerifiedQrPass(null);
+          if (typeof window !== 'undefined' && window.location.search) {
+            window.history.replaceState({}, '', window.location.pathname);
+          }
+        }}
+        onCheckIn={handleCheckInAppointment}
+        onPrintSlip={(appt) => setPrintableAppointment(appt)}
+        onTrackQueue={() => setActiveTab('queue')}
       />
     </div>
   );

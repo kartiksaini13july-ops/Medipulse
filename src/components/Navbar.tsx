@@ -17,6 +17,7 @@ import {
   Stethoscope,
   Users,
 } from 'lucide-react';
+import { GoogleSignInButton, GmailConnectedBadge } from './GoogleSignInButton';
 
 interface NavbarProps {
   activeTab: 'book' | 'queue' | 'appointments' | 'desk';
@@ -25,6 +26,11 @@ interface NavbarProps {
   openProjectDocs: () => void;
   unreadEmailCount: number;
   appointmentCount: number;
+  gmailUserEmail: string | null;
+  isGmailConnected: boolean;
+  isSigningInGmail: boolean;
+  onConnectGmail: () => void;
+  onLogoutGmail: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -34,6 +40,11 @@ export const Navbar: React.FC<NavbarProps> = ({
   openProjectDocs,
   unreadEmailCount,
   appointmentCount,
+  gmailUserEmail,
+  isGmailConnected,
+  isSigningInGmail,
+  onConnectGmail,
+  onLogoutGmail,
 }) => {
   const [currentTime, setCurrentTime] = useState<string>('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -179,7 +190,21 @@ export const Navbar: React.FC<NavbarProps> = ({
           </nav>
 
           {/* Right Action buttons */}
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
+            {/* Gmail Auth Control */}
+            <div className="hidden xl:flex items-center">
+              {isGmailConnected && gmailUserEmail ? (
+                <GmailConnectedBadge userEmail={gmailUserEmail} onLogout={onLogoutGmail} compact />
+              ) : (
+                <GoogleSignInButton
+                  onClick={onConnectGmail}
+                  isLoading={isSigningInGmail}
+                  label="Connect Gmail"
+                  compact
+                />
+              )}
+            </div>
+
             {/* Automated Email Inbox Launcher */}
             <button
               onClick={openEmailModal}
@@ -188,9 +213,9 @@ export const Navbar: React.FC<NavbarProps> = ({
               aria-label="Open Automated Patient Confirmation Email Mailbox"
             >
               <Mail className="w-4 h-4 text-sky-600" />
-              <span className="hidden sm:inline font-semibold">Patient Mailbox</span>
+              <span className="hidden sm:inline font-semibold">Mailbox</span>
               {unreadEmailCount > 0 && (
-                <span className="bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.2 rounded-full animate-bounce">
+                <span className="bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.2 rounded-full">
                   {unreadEmailCount}
                 </span>
               )}

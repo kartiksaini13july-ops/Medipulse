@@ -11,12 +11,10 @@ import {
   Clock,
   Play,
   PlusCircle,
-  RefreshCw,
+  QrCode,
   Shield,
-  Stethoscope,
-  TrendingUp,
+  ShieldCheck,
   UserCheck,
-  Users,
 } from 'lucide-react';
 import { Doctor, Department, Appointment, DoctorStatus, TimeSlot } from '../types/hospital';
 import { playHospitalChime } from '../utils/hospitalAudio';
@@ -30,6 +28,7 @@ interface OPDStaffDeskProps {
   onUpdateDoctorStatus: (doctorId: string, status: DoctorStatus, note?: string) => void;
   onAdvanceDoctorToken: (doctorId: string) => void;
   onBookWalkinToken: (doctorId: string, patientName: string, phone: string, email: string) => void;
+  onVerifyQrLookup: (rawInput: string) => boolean;
 }
 
 export const OPDStaffDesk: React.FC<OPDStaffDeskProps> = ({
@@ -40,12 +39,15 @@ export const OPDStaffDesk: React.FC<OPDStaffDeskProps> = ({
   onUpdateDoctorStatus,
   onAdvanceDoctorToken,
   onBookWalkinToken,
+  onVerifyQrLookup,
 }) => {
   const [selectedDocId, setSelectedDocId] = useState(doctors[0]?.id || '');
   const [walkinName, setWalkinName] = useState('');
   const [walkinPhone, setWalkinPhone] = useState('+91 9876543210');
   const [walkinEmail, setWalkinEmail] = useState('kt759122@gmail.com');
   const [walkinSuccess, setWalkinSuccess] = useState(false);
+  const [qrInput, setQrInput] = useState('');
+  const [qrLookupError, setQrLookupError] = useState<string | null>(null);
 
   const selectedDoc = doctors.find((d) => d.id === selectedDocId) || doctors[0];
   const docDept = departments.find((d) => d.id === selectedDoc?.departmentId);
@@ -68,6 +70,15 @@ export const OPDStaffDesk: React.FC<OPDStaffDeskProps> = ({
     setWalkinSuccess(true);
     setWalkinName('');
     setTimeout(() => setWalkinSuccess(false), 3000);
+  };
+
+  const handleQrVerifySubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setQrLookupError(null);
+    const ok = onVerifyQrLookup(qrInput);
+    if (!ok) {
+      setQrLookupError('No matching booking reference or valid QR verification link found.');
+    }
   };
 
   return (
@@ -332,9 +343,50 @@ export const OPDStaffDesk: React.FC<OPDStaffDeskProps> = ({
           <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 text-[11px] text-slate-500 space-y-1">
             <span className="font-bold text-slate-700 block">Queue Ingestion Logic:</span>
             <p>
-              Walk-in patients are appended directly to the end of the doctor&apos;s active token array.
-              The automated SMTP gateway triggers immediately to provide a digital receipt.
+              Walk-in patients are appended directly to the end of the doctor&apos;s active token array,
+              and a digital confirmation email can be dispatched via Gmail.
             </p>
+          </div>
+
+          {/* OPD Desk QR / Reference Verifier */}
+          <div className="pt-4 border-t border-slate-200 space-y-3">
+            <div className="flex items-center gap-2">
+              <div className="p-2 rounded-lg bg-sky-50 text-sky-700 border border-sky-200">
+                <QrCode className="w-4 h-4" />
+              </div>
+              <div>
+                <h4 className="text-xs font-bold text-slate-900">
+                  OPD Gate QR / Reference Verifier
+                </h4>
+                <p className="text-[11px] text-slate-500">
+                  Paste scanned QR link or enter Booking Ref to verify &amp; check-in patient
+                </p>
+              </div>
+            </div>
+
+            <form onSubmit={handleQrVerifySubmit} className="flex gap-2">
+              <input
+                type="text"
+                value={qrInput}
+                onChange={(e) => {
+                  setQrInput(e.target.value);
+                  if (qrLookupError) setQrLookupError(null);
+                }}
+                placeholder="e.g. PULSE-CARD-015-423 or scanned QR URL"
+                className="flex-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-sky-500"
+              />
+              <button
+                type="submit"
+                className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-sky-700 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>Verify</span>
+              </button>
+            </form>
+
+            {qrLookupError && (
+              <p className="text-[11px] text-rose-600 font-medium">{qrLookupError}</p>
+            )}
           </div>
         </div>
       </div>

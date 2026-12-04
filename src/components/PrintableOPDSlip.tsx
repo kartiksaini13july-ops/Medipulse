@@ -19,12 +19,14 @@ import {
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { Appointment, Department, Doctor } from '../types/hospital';
+import { buildOpdVerificationUrl } from '../utils/bookingLogic';
 
 interface PrintableOPDSlipProps {
   appointment: Appointment | null;
   doctors: Doctor[];
   departments: Department[];
   onClose: () => void;
+  onVerifyQr?: (verificationUrl: string) => void;
 }
 
 export const PrintableOPDSlip: React.FC<PrintableOPDSlipProps> = ({
@@ -32,11 +34,13 @@ export const PrintableOPDSlip: React.FC<PrintableOPDSlipProps> = ({
   doctors,
   departments,
   onClose,
+  onVerifyQr,
 }) => {
   if (!appointment) return null;
 
   const doc = doctors.find((d) => d.id === appointment.doctorId);
   const dept = departments.find((d) => d.id === appointment.departmentId);
+  const verificationUrl = buildOpdVerificationUrl(appointment, doc, dept);
 
   const handlePrint = () => {
     window.print();
@@ -118,30 +122,38 @@ export const PrintableOPDSlip: React.FC<PrintableOPDSlipProps> = ({
               </span>
             </div>
 
-            {/* Dynamically Generated QR Code embedding booking reference */}
+            {/* Dynamically Generated QR Code embedding live OPD pass verification URL */}
             <div className="text-center shrink-0">
               <div
-                className="bg-white border-2 border-slate-800 p-2 rounded-xl flex flex-col items-center justify-center shadow-xs"
-                title={`OPD Verification Reference: ${appointment.bookingRef}`}
+                className="bg-white border-2 border-slate-800 p-1.5 rounded-xl flex flex-col items-center justify-center shadow-xs"
+                title={`Scan to verify OPD Pass: ${appointment.bookingRef}`}
               >
                 <QRCodeSVG
-                  value={`https://medipulse-hms.org/verify-opd?ref=${encodeURIComponent(
-                    appointment.bookingRef
-                  )}&token=${appointment.tokenNumber}&uhid=${encodeURIComponent(appointment.uhid)}`}
-                  size={84}
+                  value={verificationUrl}
+                  size={104}
                   level="M"
                   bgColor="#ffffff"
                   fgColor="#0f172a"
-                  includeMargin={false}
+                  includeMargin={true}
                 />
               </div>
-              <div className="mt-1">
+              <div className="mt-1.5 space-y-0.5">
                 <span className="text-[9px] font-mono font-bold text-slate-800 uppercase tracking-wider block">
                   OPD Desk QR Verify
                 </span>
-                <span className="text-[8px] font-mono text-slate-500 block truncate max-w-[110px]" title={appointment.bookingRef}>
+                <span className="text-[8px] font-mono text-slate-500 block truncate max-w-[120px] mx-auto" title={appointment.bookingRef}>
                   {appointment.bookingRef}
                 </span>
+                {onVerifyQr && (
+                  <button
+                    type="button"
+                    onClick={() => onVerifyQr(verificationUrl)}
+                    className="print:hidden mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-sky-100 hover:bg-sky-200 text-sky-800 text-[10px] font-bold transition cursor-pointer"
+                  >
+                    <QrCode className="w-3 h-3" />
+                    <span>Verify Pass</span>
+                  </button>
+                )}
               </div>
             </div>
           </div>

@@ -3,58 +3,49 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import {
-  Calendar,
+  AlertCircle,
   CheckCircle,
   Clock,
-  Download,
-  Eye,
   Mail,
-  MapPin,
   Printer,
   QrCode,
   Radio,
   Send,
-  Sparkles,
-  User,
   X,
 } from 'lucide-react';
 import { Appointment, Department, Doctor } from '../types/hospital';
 import { QRCodeSVG } from 'qrcode.react';
+import { buildOpdVerificationUrl } from '../utils/bookingLogic';
 
 interface BookingSuccessModalProps {
   appointment: Appointment;
   doctor: Doctor;
   department: Department;
+  isGmailConnected: boolean;
   onClose: () => void;
   onOpenEmailInbox: (emailId?: string) => void;
   onOpenLiveQueue: () => void;
   onPrintSlip: (appointment: Appointment) => void;
+  onSendRealEmail: (appointmentId: string) => void;
+  onVerifyQr: (verificationUrl: string) => void;
 }
 
 export const BookingSuccessModal: React.FC<BookingSuccessModalProps> = ({
   appointment,
   doctor,
   department,
+  isGmailConnected,
   onClose,
   onOpenEmailInbox,
   onOpenLiveQueue,
   onPrintSlip,
+  onSendRealEmail,
+  onVerifyQr,
 }) => {
-  const [pipelineStep, setPipelineStep] = useState(1);
-
-  // Animate the automated SMTP dispatch steps
-  useEffect(() => {
-    const t1 = setTimeout(() => setPipelineStep(2), 500);
-    const t2 = setTimeout(() => setPipelineStep(3), 1100);
-    const t3 = setTimeout(() => setPipelineStep(4), 1800);
-    return () => {
-      clearTimeout(t1);
-      clearTimeout(t2);
-      clearTimeout(t3);
-    };
-  }, []);
+  const verificationUrl = buildOpdVerificationUrl(appointment, doctor, department);
+  const emailStatus = appointment.emailDelivery.status;
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
@@ -77,45 +68,81 @@ export const BookingSuccessModal: React.FC<BookingSuccessModalProps> = ({
             OPD Appointment Confirmed!
           </h2>
           <p className="text-xs text-emerald-100 mt-1">
-            Real-time slot locked & automated confirmation email generated
+            Slot locked in real time &amp; digital OPD QR pass generated
           </p>
         </div>
 
-        {/* Automated Email Pipeline Progress Tracker */}
+        {/* Real Email Delivery Tracker */}
         <div className="bg-slate-900 text-slate-200 p-4 border-b border-slate-800 text-xs">
           <div className="flex items-center justify-between text-[11px] text-slate-400 mb-2 font-mono">
-            <span className="flex items-center gap-1.5 text-emerald-400">
-              <Send className="w-3.5 h-3.5 animate-pulse" />
-              Automated SMTP Email Pipeline
+            <span className="flex items-center gap-1.5 text-sky-400">
+              <Send className="w-3.5 h-3.5" />
+              Gmail Confirmation Dispatcher
             </span>
-            <span>Gateway: smtp-relay.medipulse.org</span>
+            <span>
+              {emailStatus === 'delivered' && appointment.emailDelivery.deliveryMode === 'gmail-api'
+                ? 'Sent via Gmail API'
+                : emailStatus === 'failed'
+                ? 'Delivery Failed'
+                : 'Awaiting Gmail Dispatch'}
+            </span>
           </div>
 
           <div className="space-y-1.5 font-mono text-[11px]">
             <div className="flex items-center gap-2 text-emerald-400">
-              <CheckCircle className="w-3.5 h-3.5" />
-              <span>[1/4] Real-time slot mutex locked (Slot ID: {appointment.slotId})</span>
+              <CheckCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>[1/3] Slot reserved &amp; OPD Token #{appointment.tokenNumber} allocated</span>
             </div>
-            <div className={`flex items-center gap-2 ${pipelineStep >= 2 ? 'text-emerald-400' : 'text-slate-500'}`}>
-              <CheckCircle className="w-3.5 h-3.5" />
-              <span>[2/4] OPD Token #{appointment.tokenNumber} allocated & UHID mapped</span>
+            <div className="flex items-center gap-2 text-emerald-400">
+              <CheckCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>[2/3] Scannable QR pass generated ({appointment.bookingRef})</span>
             </div>
-            <div className={`flex items-center gap-2 ${pipelineStep >= 3 ? 'text-emerald-400' : 'text-slate-500'}`}>
-              <CheckCircle className="w-3.5 h-3.5" />
-              <span>[3/4] HTML receipt compiled with QR verification hash</span>
-            </div>
-            <div className={`flex items-center gap-2 ${pipelineStep >= 4 ? 'text-sky-300 font-bold' : 'text-slate-500'}`}>
-              {pipelineStep >= 4 ? (
-                <CheckCircle className="w-3.5 h-3.5 text-sky-400" />
-              ) : (
-                <span className="h-3 w-3 rounded-full border-2 border-slate-500 border-t-transparent animate-spin inline-block"></span>
-              )}
-              <span>
-                [4/4] Automated email dispatched to{' '}
-                <strong className="text-white underline">{appointment.patientEmail}</strong> (250 OK)
-              </span>
-            </div>
+
+            {emailStatus === 'delivered' && appointment.emailDelivery.deliveryMode === 'gmail-api' ? (
+              <div className="flex items-center gap-2 text-emerald-300 font-bold">
+                <CheckCircle className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <span>
+                  [3/3] Real email sent to{' '}
+                  <strong className="text-white underline">{appointment.patientEmail}</strong>
+                  {appointment.emailDelivery.gmailMessageId
+                    ? ` (Gmail ID: ${appointment.emailDelivery.gmailMessageId})`
+                    : ''}
+                </span>
+              </div>
+            ) : emailStatus === 'failed' ? (
+              <div className="flex items-start gap-2 text-rose-300 font-semibold">
+                <AlertCircle className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
+                <span>
+                  [3/3] Failed to send to {appointment.patientEmail}:{' '}
+                  {appointment.emailDelivery.errorMessage || 'Check Gmail connection and retry.'}
+                </span>
+              </div>
+            ) : (
+              <div className="flex items-start gap-2 text-amber-300 font-semibold">
+                <Clock className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+                <span>
+                  [3/3] Ready to send confirmation to{' '}
+                  <strong className="text-white underline">{appointment.patientEmail}</strong>
+                  {!isGmailConnected && ' (Connect Gmail below to deliver)'}
+                </span>
+              </div>
+            )}
           </div>
+
+          {emailStatus !== 'delivered' && (
+            <button
+              type="button"
+              onClick={() => onSendRealEmail(appointment.id)}
+              className="mt-3 w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition cursor-pointer"
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>
+                {isGmailConnected
+                  ? `Send Real Email to ${appointment.patientEmail}`
+                  : `Sign in with Google & Send to ${appointment.patientEmail}`}
+              </span>
+            </button>
+          )}
         </div>
 
         {/* Digital OPD Pass Card */}
@@ -137,24 +164,29 @@ export const BookingSuccessModal: React.FC<BookingSuccessModalProps> = ({
                 </div>
               </div>
 
-              {/* Dynamically Generated QR Code embedding booking reference */}
+              {/* Dynamically Generated QR Code embedding live OPD pass verification URL */}
               <div className="text-center shrink-0">
                 <div
-                  className="w-20 h-20 bg-white p-1 rounded-xl border border-slate-300 shadow-xs flex items-center justify-center"
-                  title={`Embedded Verification Reference: ${appointment.bookingRef}`}
+                  className="bg-white p-1 rounded-xl border border-slate-300 shadow-xs flex items-center justify-center"
+                  title={`Scan to verify OPD Pass: ${appointment.bookingRef}`}
                 >
                   <QRCodeSVG
-                    value={`https://medipulse-hms.org/verify-opd?ref=${encodeURIComponent(
-                      appointment.bookingRef
-                    )}&token=${appointment.tokenNumber}&uhid=${encodeURIComponent(appointment.uhid)}`}
-                    size={72}
+                    value={verificationUrl}
+                    size={92}
                     level="M"
                     bgColor="#ffffff"
                     fgColor="#0f172a"
-                    includeMargin={false}
+                    includeMargin={true}
                   />
                 </div>
-                <span className="text-[9px] font-mono text-slate-500 mt-1 block">Scan at OPD Gate</span>
+                <button
+                  type="button"
+                  onClick={() => onVerifyQr(verificationUrl)}
+                  className="mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-sky-100 hover:bg-sky-200 text-sky-800 text-[10px] font-bold transition cursor-pointer"
+                >
+                  <QrCode className="w-3 h-3" />
+                  <span>Verify QR Pass</span>
+                </button>
               </div>
             </div>
 
@@ -167,7 +199,7 @@ export const BookingSuccessModal: React.FC<BookingSuccessModalProps> = ({
               </div>
 
               <div>
-                <span className="text-[10px] uppercase font-semibold text-slate-400">Date & Slot</span>
+                <span className="text-[10px] uppercase font-semibold text-slate-400">Date &amp; Slot</span>
                 <p className="font-bold text-slate-800">{appointment.date}</p>
                 <p className="text-[11px] text-slate-500">{appointment.slotTime}</p>
               </div>
@@ -195,7 +227,7 @@ export const BookingSuccessModal: React.FC<BookingSuccessModalProps> = ({
               className="flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-300 text-xs font-bold transition shadow-xs cursor-pointer"
             >
               <Mail className="w-4 h-4 text-sky-600" />
-              <span>View Automated Email In Mailbox</span>
+              <span>View Email In Mailbox</span>
             </button>
 
             <button

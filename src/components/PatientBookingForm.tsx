@@ -24,6 +24,7 @@ import {
   ConsultationMode,
 } from '../types/hospital';
 import { validateBookingInput } from '../utils/bookingLogic';
+import { GoogleSignInButton, GmailConnectedBadge } from './GoogleSignInButton';
 
 interface PatientBookingFormProps {
   doctor: Doctor;
@@ -41,6 +42,11 @@ interface PatientBookingFormProps {
     symptoms: string;
   }) => void;
   isSubmitting: boolean;
+  isGmailConnected: boolean;
+  gmailUserEmail: string | null;
+  isSigningInGmail: boolean;
+  onConnectGmail: () => void;
+  onLogoutGmail: () => void;
 }
 
 const COMMON_SYMPTOMS = [
@@ -60,6 +66,11 @@ export const PatientBookingForm: React.FC<PatientBookingFormProps> = ({
   onBackToSlots,
   onSubmitBooking,
   isSubmitting,
+  isGmailConnected,
+  gmailUserEmail,
+  isSigningInGmail,
+  onConnectGmail,
+  onLogoutGmail,
 }) => {
   const [patientName, setPatientName] = useState('Kartik Tyagi');
   const [patientAge, setPatientAge] = useState<number | string>(21);
@@ -319,14 +330,14 @@ export const PatientBookingForm: React.FC<PatientBookingFormProps> = ({
         </div>
 
         {/* Email for Automated Confirmation */}
-        <div className="bg-sky-50/70 border border-sky-200 p-4 rounded-xl space-y-2">
-          <div className="flex items-center justify-between">
+        <div className="bg-sky-50/70 border border-sky-200 p-4 rounded-xl space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <label className="block text-xs font-bold text-sky-950">
-              Patient Email Address (For Automated OPD Slip Dispatch) <span className="text-red-500">*</span>
+              Patient Email Address (For OPD Slip Dispatch) <span className="text-red-500">*</span>
             </label>
             <span className="text-[11px] text-sky-700 font-semibold flex items-center gap-1">
               <CheckCircle2 className="w-3.5 h-3.5 text-sky-600" />
-              Automated SMTP Email
+              Gmail API Delivery
             </span>
           </div>
 
@@ -349,7 +360,7 @@ export const PatientBookingForm: React.FC<PatientBookingFormProps> = ({
           )}
 
           {/* Quick preset chips */}
-          <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] text-slate-600">
+          <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px] text-slate-600">
             <span className="text-slate-500">Quick autofill:</span>
             <button
               type="button"
@@ -365,6 +376,39 @@ export const PatientBookingForm: React.FC<PatientBookingFormProps> = ({
             >
               student.btech@college.edu
             </button>
+          </div>
+
+          {/* Real Gmail Sender Authorization Box */}
+          <div className="bg-white border border-sky-200/80 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            {isGmailConnected && gmailUserEmail ? (
+              <>
+                <div className="text-[11px] text-emerald-900">
+                  <span className="font-bold block">Gmail Connected for Real Dispatch</span>
+                  <span className="text-emerald-700">
+                    After confirming, you will be prompted to send the email to{' '}
+                    <strong>{patientEmail || 'the recipient'}</strong>.
+                  </span>
+                </div>
+                <GmailConnectedBadge userEmail={gmailUserEmail} onLogout={onLogoutGmail} compact />
+              </>
+            ) : (
+              <>
+                <div className="text-[11px] text-slate-600">
+                  <span className="font-bold text-slate-800 block">
+                    Connect Gmail to Send Real Email
+                  </span>
+                  <span>
+                    Sign in with Google so MediPulse can send the confirmation directly to{' '}
+                    <strong>{patientEmail || 'the designated email'}</strong>.
+                  </span>
+                </div>
+                <GoogleSignInButton
+                  onClick={onConnectGmail}
+                  isLoading={isSigningInGmail}
+                  compact
+                />
+              </>
+            )}
           </div>
         </div>
 
